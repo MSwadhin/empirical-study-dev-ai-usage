@@ -1,0 +1,20 @@
+{
+  "repository": "https://github.com/MSwadhin/empirical-study-dev-ai-usage",
+  "base_commit": "3ec63b48e2b37e606382447309fc015c8e576823",
+  "updated": "2026-11-29",
+  "files": {
+    "comment_codeblock_dataset.jsonl.gz": {
+      "records": 35278,
+      "sha256": "29949a0238f174eba61d07d9fc8bb89d78aea8ed87814a470dddff41ce3e128a"
+    },
+    "comment_codeblock_first_change_dataset.jsonl.gz": {
+      "records": 12996,
+      "sha256": "2b41b99a06f32314d094639b3c7aa297c744e5263c3a561fa3fb379343ab5cac"
+    },
+    "comment_codeblock_without_first_change_dataset.jsonl.gz": {
+      "records": 22282,
+      "sha256": "db4804c288d3a6796159426970148d3d6a4e48ecd400e92d73aea80fc4c3fbaa"
+    }
+  },
+  "annotations": "Saved study outputs; no refitting or relabeling during packaging."
+}

@@ -1,241 +1,102 @@
 #!/usr/bin/env python3
-from __future__ import annotations
-
+"""Cluster first-change commit messages associated with retained comment–code blocks."""
 import argparse
+import hashlib
+import importlib.util
 import json
-import random
-import re
-from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+import re
 
-import nltk
-import numpy as np
-from bertopic.vectorizers import ClassTfidfTransformer
-from hdbscan import HDBSCAN
-from sentence_transformers import SentenceTransformer
-from sklearn.feature_extraction.text import CountVectorizer
-from umap import UMAP
-
-ROOT = Path(__file__).resolve().parent
-DEFAULT_INPUT = ROOT.parent / 'first_change_commits' / 'first_change_commits.jsonl'
-DEFAULT_OUTPUT = ROOT
-DEFAULT_MODEL = 'BAAI/bge-base-en-v1.5'
-DEFAULT_RANDOM_SEED = 42
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location('ds', ROOT / 'scripts' / 'dawid_skene.py')
+ds = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(ds)
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description='Manual first-change commit-message topic pipeline.')
-    parser.add_argument('--input-jsonl', default=str(DEFAULT_INPUT))
-    parser.add_argument('--output-root', default=str(DEFAULT_OUTPUT))
-    parser.add_argument('--embedding-model', default=DEFAULT_MODEL)
-    parser.add_argument('--random-seed', type=int, default=DEFAULT_RANDOM_SEED)
-    parser.add_argument('--top-n-words', type=int, default=10)
-    parser.add_argument('--max-docs', type=int, default=None)
-    parser.add_argument('--overwrite', action='store_true')
-    return parser.parse_args()
-
-
-def reset_outputs(output_root: Path) -> None:
-    for rel in [
-        'prepared_messages.jsonl',
-        'topic_assignments.jsonl',
-        'topic_keywords.jsonl',
-        'summary.json',
-        'topic_examples.json',
-    ]:
-        p = output_root / rel
-        if p.exists():
-            p.unlink()
-    embeddings = output_root / 'embeddings.npy'
-    if embeddings.exists():
-        embeddings.unlink()
-
-
-def read_jsonl(path: Path) -> list[dict[str, Any]]:
-    rows = []
-    with path.open('r', encoding='utf-8') as handle:
-        for line in handle:
-            line = line.strip()
-            if line:
-                rows.append(json.loads(line))
-    return rows
-
-
-def ensure_nltk() -> None:
-    for pkg in ['wordnet', 'omw-1.4', 'punkt']:
-        try:
-            nltk.data.find(pkg if '/' in pkg else f'corpora/{pkg}')
-        except LookupError:
-            try:
-                nltk.download(pkg, quiet=True)
-            except Exception:
-                pass
-
-
-def preprocess_message(message: str, lemmatizer: Any) -> str:
-    text = message.lower().strip()
-    text = re.sub(r'[_\-/]+', ' ', text)
-    text = re.sub(r'[^a-z0-9\s]', ' ', text)
-    tokens = re.findall(r'[a-z0-9]+', text)
-    lemmas = [lemmatizer.lemmatize(tok) for tok in tokens if tok.strip()]
-    text = ' '.join(lemmas)
-    text = re.sub(r'\s+', ' ', text).strip()
-    return text
-
-
-def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
-    with path.open('w', encoding='utf-8') as handle:
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input', required=True, help='Combined dataset JSON, JSONL, JSONL.GZ, or ZIP')
+    parser.add_argument('--output', required=True, help='New output directory')
+    parser.add_argument('--annotations', help='Optional annotations.jsonl from a new DS-EM run')
+    parser.add_argument('--embedding-model', default='BAAI/bge-base-en-v1.5')
+    parser.add_argument('--seed', type=int, default=42)
+    parser.add_argument('--prepare-only', action='store_true')
+    args = parser.parse_args()
+    output = Path(args.output).resolve()
+    if output.exists() and any(output.iterdir()):
+        parser.error('Output directory must be empty')
+    rows = ds.read_records(args.input)
+    if args.annotations:
+        records = ds.read_records(args.annotations)
+        annotations = {r['match_id']: r['annotations'] for r in records}
+        if len(annotations) != len(records) or set(annotations) != {r['match_id'] for r in rows}:
+            raise ValueError('Annotation IDs must match the full dataset exactly')
         for row in rows:
-            handle.write(json.dumps(row, ensure_ascii=False) + '\n')
-
-
-def main() -> None:
-    args = parse_args()
-    input_jsonl = Path(args.input_jsonl).resolve()
-    output_root = Path(args.output_root).resolve()
-    output_root.mkdir(parents=True, exist_ok=True)
-    if args.overwrite:
-        reset_outputs(output_root)
-
-    random.seed(args.random_seed)
-    np.random.seed(args.random_seed)
-
-    rows = read_jsonl(input_jsonl)
-    if args.max_docs is not None:
-        rows = rows[: args.max_docs]
-    ensure_nltk()
-    lemmatizer = nltk.stem.WordNetLemmatizer()
-
-    prepared_rows: list[dict[str, Any]] = []
-    docs: list[str] = []
-    for idx, row in enumerate(rows):
-        raw = str(row.get('first_change_commit_message') or '').strip()
-        cleaned = preprocess_message(raw, lemmatizer)
-        if len(cleaned) < 4:
+            row['annotations'] = annotations[row['match_id']]
+    import nltk
+    from nltk.stem import WordNetLemmatizer
+    lemmatizer = WordNetLemmatizer()
+    try:
+        lemmatizer.lemmatize('messages')
+    except LookupError:
+        if not nltk.download('wordnet', quiet=True):
+            raise RuntimeError('Install NLTK wordnet before running')
+    prepared = []
+    first_changes = excluded = short = 0
+    for row in rows:
+        if not row.get('first_change_commit_oid'):
             continue
-        prepared = {
-            'doc_index': len(prepared_rows),
-            'source_index': idx,
-            'match_id': row.get('match_id'),
-            'repo_full_name': row.get('repo_full_name'),
-            'language': row.get('language'),
-            'first_change_commit_oid': row.get('first_change_commit_oid'),
-            'first_change_commit_url': row.get('first_change_commit_url'),
-            'first_change_date': row.get('first_change_date'),
-            'raw_message': raw,
-            'cleaned_message': cleaned,
-        }
-        prepared_rows.append(prepared)
-        docs.append(cleaned)
+        first_changes += 1
+        if any(row['annotations'][d]['ds_em_annotation'] == 'False Positive' for d in ds.CLASSES):
+            excluded += 1
+            continue
+        message = str(row.get('first_change_commit_message') or '')
+        cleaned = ' '.join(lemmatizer.lemmatize(t) for t in re.findall(r'[a-z0-9]+', message.lower()))
+        if len(cleaned) < 4:
+            short += 1
+            continue
+        prepared.append({**{k: row.get(k) for k in ('match_id', 'repo_full_name', 'language', 'first_change_commit_oid', 'first_change_commit_url', 'first_change_date')},
+                         'raw_message': message, 'cleaned_message': cleaned})
+    output.mkdir(parents=True, exist_ok=True)
+    write_jsonl(output / 'prepared_messages.jsonl', prepared)
+    report = {'input_instances': len(rows), 'first_change_records': first_changes,
+              'excluded_false_positive_records': excluded, 'excluded_short_messages': short,
+              'prepared_records': len(prepared), 'seed': args.seed, 'embedding_model': args.embedding_model,
+              'input_sha256': hashlib.sha256(Path(args.input).read_bytes()).hexdigest(),
+              'annotations_sha256': hashlib.sha256(Path(args.annotations).read_bytes()).hexdigest() if args.annotations else None,
+              'umap': {'n_neighbors': 10, 'n_components': 10, 'min_dist': 0.2, 'metric': 'cosine'},
+              'hdbscan': {'min_cluster_size': 10, 'min_samples': 5, 'metric': 'euclidean'},
+              'vectorizer': {'stop_words': 'english', 'ngram_range': [2, 3]},
+              'prepare_only': args.prepare_only}
+    if not args.prepare_only:
+        import numpy as np
+        from bertopic import BERTopic
+        from hdbscan import HDBSCAN
+        from sentence_transformers import SentenceTransformer
+        from sklearn.feature_extraction.text import CountVectorizer
+        from umap import UMAP
+        if len(prepared) < 12:
+            raise ValueError('At least 12 prepared messages are required for these UMAP settings')
+        np.random.seed(args.seed)
+        docs = [r['cleaned_message'] for r in prepared]
+        embeddings = SentenceTransformer(args.embedding_model).encode(docs, batch_size=32, show_progress_bar=True, normalize_embeddings=True)
+        np.save(output / 'embeddings.npy', embeddings)
+        model = BERTopic(embedding_model=None,
+                        umap_model=UMAP(**report['umap'], random_state=args.seed),
+                        hdbscan_model=HDBSCAN(**report['hdbscan'], cluster_selection_method='eom'),
+                        vectorizer_model=CountVectorizer(stop_words='english', ngram_range=(2, 3)),
+                        calculate_probabilities=False, verbose=True)
+        topics, _ = model.fit_transform(docs, embeddings)
+        write_jsonl(output / 'topic_assignments.jsonl', [{**r, 'topic_id': int(t), 'is_noise': int(t) == -1} for r, t in zip(prepared, topics)])
+        model.get_topic_info().to_json(output / 'topic_info.json', orient='records', indent=2)
+        report.update(topics_excluding_noise=len(set(topics)-{-1}), noise_records=sum(int(t)==-1 for t in topics))
+        report['clustered_records'] = len(topics)-report['noise_records']
+    (output / 'summary.json').write_text(json.dumps(report, indent=2)+'\n', encoding='utf-8')
+    print(json.dumps(report, indent=2))
 
-    write_jsonl(output_root / 'prepared_messages.jsonl', prepared_rows)
-    print(f'[prepared] input_rows={len(rows)} prepared_rows={len(prepared_rows)}')
 
-    embeddings_path = output_root / 'embeddings.npy'
-    if embeddings_path.exists():
-        embeddings = np.load(embeddings_path)
-        print(f'[cache] loaded embeddings {embeddings.shape}')
-    else:
-        model = SentenceTransformer(args.embedding_model)
-        embeddings = model.encode(docs, batch_size=32, show_progress_bar=True, normalize_embeddings=True)
-        embeddings = np.asarray(embeddings)
-        np.save(embeddings_path, embeddings)
-        print(f'[embed] saved embeddings {embeddings.shape}')
-
-    umap_model = UMAP(
-        n_neighbors=10,
-        n_components=10,
-        min_dist=0.2,
-        metric='cosine',
-        random_state=args.random_seed,
-    )
-    reduced = umap_model.fit_transform(embeddings)
-    print(f'[umap] reduced_shape={reduced.shape}')
-
-    cluster_model = HDBSCAN(
-        min_cluster_size=10,
-        min_samples=5,
-        metric='euclidean',
-        cluster_selection_method='eom',
-        prediction_data=False,
-    )
-    topics = cluster_model.fit_predict(reduced)
-    print(f'[cluster] labels={len(set(topics))} noise={(topics == -1).sum()}')
-
-    vectorizer = CountVectorizer(stop_words='english', ngram_range=(1, 3))
-    ctfidf = ClassTfidfTransformer()
-
-    topic_docs: dict[int, list[str]] = defaultdict(list)
-    topic_rows: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    assignments: list[dict[str, Any]] = []
-    for prepared, topic in zip(prepared_rows, topics):
-        topic = int(topic)
-        rec = dict(prepared)
-        rec['topic_id'] = topic
-        rec['is_noise'] = topic == -1
-        assignments.append(rec)
-        if topic != -1:
-            topic_docs[topic].append(prepared['cleaned_message'])
-            topic_rows[topic].append(prepared)
-    write_jsonl(output_root / 'topic_assignments.jsonl', assignments)
-
-    topic_keywords_rows: list[dict[str, Any]] = []
-    topic_examples: dict[str, list[dict[str, Any]]] = {}
-    if topic_docs:
-        ordered_topics = sorted(topic_docs)
-        joined_docs = [' '.join(topic_docs[t]) for t in ordered_topics]
-        bow = vectorizer.fit_transform(joined_docs)
-        ctfidf_matrix = ctfidf.fit_transform(bow)
-        feature_names = np.asarray(vectorizer.get_feature_names_out())
-        for row_idx, topic_id in enumerate(ordered_topics):
-            scores = ctfidf_matrix[row_idx].toarray().ravel()
-            best_idx = scores.argsort()[::-1][: args.top_n_words]
-            keywords = [feature_names[i] for i in best_idx if scores[i] > 0]
-            reps = topic_rows[topic_id][:10]
-            topic_keywords_rows.append({
-                'topic_id': int(topic_id),
-                'document_count': len(topic_rows[topic_id]),
-                'keywords': keywords,
-                'representative_messages': [r['raw_message'] for r in reps],
-            })
-            topic_examples[str(topic_id)] = [
-                {
-                    'match_id': r['match_id'],
-                    'repo_full_name': r['repo_full_name'],
-                    'raw_message': r['raw_message'],
-                    'first_change_commit_oid': r['first_change_commit_oid'],
-                }
-                for r in reps
-            ]
-    write_jsonl(output_root / 'topic_keywords.jsonl', topic_keywords_rows)
-    (output_root / 'topic_examples.json').write_text(json.dumps(topic_examples, indent=2, ensure_ascii=False), encoding='utf-8')
-
-    topic_counter = Counter(int(t) for t in topics)
-    non_noise_counts = {str(k): v for k, v in sorted(topic_counter.items()) if k != -1}
-    summary = {
-        'input_rows': len(rows),
-        'prepared_rows': len(prepared_rows),
-        'embedding_model': args.embedding_model,
-        'umap_params': {
-            'n_neighbors': 10,
-            'n_components': 10,
-            'min_dist': 0.2,
-            'metric': 'cosine',
-        },
-        'hdbscan_params': {
-            'min_cluster_size': 10,
-            'min_samples': 5,
-            'metric': 'euclidean',
-            'cluster_selection_method': 'eom',
-        },
-        'topic_count_excluding_noise': len(non_noise_counts),
-        'noise_document_count': topic_counter.get(-1, 0),
-        'non_noise_document_count': len(prepared_rows) - topic_counter.get(-1, 0),
-        'topic_document_counts': non_noise_counts,
-    }
-    (output_root / 'summary.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding='utf-8')
-    print(f"[done] prepared={len(prepared_rows)} topics={summary['topic_count_excluding_noise']} noise={summary['noise_document_count']}")
+def write_jsonl(path, rows):
+    path.write_text(''.join(json.dumps(row, ensure_ascii=False)+'\n' for row in rows), encoding='utf-8')
 
 
 if __name__ == '__main__':

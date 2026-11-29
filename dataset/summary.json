@@ -1,6 +1,40 @@
 {
-  "total_comment_codeblock_records": 35278,
-  "connected_first_change_records": 12996,
-  "comment_codeblock_records_without_first_change": 22282,
-  "dataset_files_are_gzipped_jsonl": true
+  "instances": 35278,
+  "language_counts": {
+    "Python": 24882,
+    "JavaScript": 10396
+  },
+  "repositories": 12884,
+  "first_change_records": 12996,
+  "false_positive_instances": 7933,
+  "non_false_positive_instances": 27345,
+  "models": [
+    "gpt-oss:20b",
+    "gemma-4:31b",
+    "nemotron-3-super:120b"
+  ],
+  "category_counts": {
+    "task_type": {
+      "Code Implementation": 17565,
+      "Generic Mention and Indeterminate Actions": 5130,
+      "False Positive": 7933,
+      "Documentation": 1250,
+      "Testing": 1271,
+      "Bug Identification & Fixing": 623,
+      "Code Enhancement": 1506
+    },
+    "contribution_type": {
+      "Implementation": 18916,
+      "Generic Mention and Indeterminate Actions": 4355,
+      "False Positive": 7933,
+      "Artifact Generation": 1633,
+      "Knowledge and Concept Support": 2441
+    }
+  },
+  "human_annotation_rows": 500,
+  "first_change_records_excluded_as_false_positive": 2812,
+  "first_change_messages_excluded_as_short": 163,
+  "prepared_first_change_messages": 10021,
+  "without_first_change_records": 22282,
+  "repositories_missing_stars": 57
 }

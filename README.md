@@ -1,31 +1,19 @@
-# Empirical Study on the Characteristics and Evolution of AI-usage in GitHub Repositories: Evidence from Code Comments
+# An Empirical Study of the Characteristics and Evolution of Self-Admitted AI Usage in GitHub Repositories: Evidence from Code Comments and Associated Code Blocks
 
-This repository contains the replication package for the paper. It is organized around four components:
+Replication package: **35,278 comment–code blocks**, three LLM annotations and final DS-EM labels, **500 original human annotations**, prompts, and commit links. The corpus contains **7,933 false positives** and **27,345 retained instances**. Repository star counts support the popularity analysis.
 
-1. `human_annotations/`
-   Human annotations for the two coding questions, 500-comment annotation set. This folder also includes the original open-coding guideline used for manual taxonomy development.
+- `dataset/`: full corpus and subsets with/without first-change commits; [schema](dataset/SCHEMA.md) and counts in `summary.json`.
+- `human_annotations/`, `llm_annotation_prompts/`: existing human judgments, guidelines, and prompts, preserved unchanged.
+- `scripts/`: DS-EM and clustering, plus the existing extraction and annotation scripts.
 
-2. `llm_annotation_prompts/`
-   The prompt templates used for large-scale model annotation.
+## Run (Python 3.11)
 
-3. `dataset/`
-   Gzipped JSONL dataset files for both:
-   - the full AI-referencing `comment + code block` corpus
-   - the connected subset that also includes a first-change commit
-   - the subset without a successfully collected first-change commit
-   along with GitHub links and identifiers for traceability.
+Replace the absolute paths below. Commands work from any directory; use new output directories.
 
-4. `scripts/`
-   The main scripts needed to reproduce the key computational stages:
-   - code-block extraction from introduction commits
-   - LLM-based annotation
-   - manual first-change commit clustering
+```sh
+pip install -r /path/to/package/requirements.txt
+python /path/to/package/scripts/dawid_skene.py --input /path/to/package/dataset/comment_codeblock_dataset.jsonl.gz --output /path/to/output/ds_em
+python /path/to/package/scripts/cluster_first_change_commits.py --input /path/to/package/dataset/comment_codeblock_dataset.jsonl.gz --output /path/to/output/clustering
+```
 
-This repository intentionally excludes semantic grouping, since that stage is meant to be performed manually by human researchers.
-
-## Counts
-
-- Human annotations: `500`
-- Total comment + code block records: `35,278`
-- Connected comment + code block + first-change commit records: `12,996`
-- Comment + code block records without a successfully collected first-change commit: `22,282`
+See [script notes](scripts/README.md) for optional gold initialization and new-run inputs. Saved study annotations are preserved; refitting may produce different results. Clustering prepares **10,021 messages** from **12,996 first-change records** after excluding **2,812** linked false positives and **163** short messages. Topic interpretation and grouping remain manual.

@@ -1,47 +1,9 @@
-# File Map
+# File map
 
-## Main package overview
-
-- `README.md`
-  Top-level explanation of what is in the package.
-
-## Human annotations
-
-- `human_annotations/human_annotations_500_ai_task_and_contribution_types.csv`
-  The 500 human-annotated examples for the two coding questions, with `AI task type` and `AI contribution type` column names.
-
-- `human_annotations/open_coding_annotation_guidelines.pdf`
-  The original open-coding guideline used for manual coding, axial coding, and taxonomy development.
-
-## LLM annotation prompts
-
-- `llm_annotation_prompts/prompt_1a_ai_task_type.txt`
-  Model prompt for the task-type annotation question.
-
-- `llm_annotation_prompts/prompt_1b_ai_contribution_type.txt`
-  Model prompt for the contribution-type annotation question.
-
-## Dataset files
-
-- `dataset/comment_codeblock_dataset.jsonl.gz`
-  Full block-bearing dataset with the AI-referencing comment, the extracted code block, and the identifiers and links needed to trace each record.
-
-- `dataset/comment_codeblock_first_change_dataset.jsonl.gz`
-  Connected subset with the comment, code block, and first-change commit message, plus IDs and GitHub links.
-
-- `dataset/comment_codeblock_without_first_change_dataset.jsonl.gz`
-  The subset of block-bearing records for which a first-change commit was not successfully collected.
-
-- `dataset/summary.json`
-  Record count summary for the dataset files.
-
-## Scripts
-
-- `scripts/extract_codeblocks_from_commits.py`
-  Script used to extract commit-derived code blocks from introduction commits.
-
-- `scripts/run_llm_annotations.py`
-  Script used to run large-scale LLM annotation over the comment/code-block dataset.
-
-- `scripts/cluster_first_change_commits.py`
-  Script used for the manual first-change commit clustering pipeline.
+- `dataset/`: annotated full corpus, first-change subset, complement, schema, counts, and hashes.
+- `human_annotations/`: unchanged 500-record human annotation CSV and coding guidelines.
+- `llm_annotation_prompts/`: unchanged task and contribution prompts.
+- `scripts/dawid_skene.py`: three-model annotation aggregation.
+- `scripts/cluster_first_change_commits.py`: filtered first-change topic modeling.
+- `scripts/extract_codeblocks_from_commits.py`, `scripts/run_llm_annotations.py`: original extraction and annotation scripts.
+- `requirements.txt`: dependencies for DS-EM and clustering; run commands are in `README.md`.

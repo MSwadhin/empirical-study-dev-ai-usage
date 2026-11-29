@@ -1,73 +1,12 @@
-# Dataset Schema
+# Dataset
 
-## `comment_codeblock_dataset.jsonl.gz`
+Gzipped JSONL files contain the full corpus (`comment_codeblock_dataset`, 35,278), the first-change subset (`comment_codeblock_first_change_dataset`, 12,996), and its complement (`comment_codeblock_without_first_change_dataset`, 22,282). Existing record fields and values are preserved.
 
-Each JSONL row contains:
+- `match_id`, `trace_id`, `repo_full_name`, `path`, `language`, `file_url`, `comment`, `code_block`: original identifiers, source links, and content.
+- `timestamp`, `month`, `year`: recorded introduction date; missing values are null.
+- `repository_stars`: stars at metadata collection, not necessarily at code introduction; unavailable counts are null.
+- `annotations.task_type` / `.contribution_type`: normalized `llm_annotations`, `raw_llm_outputs`, final `ds_em_annotation`, underlying `ds_em_estimate`, confidence/posterior, and decision source. Confidence/posterior describe the estimate before shared false-positive decisions and human verification.
+- `human_verified_false_positive`: identifies the 500 additional verified false positives, distinct from the original human annotation set.
+- Introduction and first-change commit IDs, URLs, dates, and first-change messages: traceability fields; absent links are null.
 
-- `match_id`
-  The project-specific unique identifier for the comment instance.
-
-- `trace_id`
-  The per-comment trace identifier without the full match suffix.
-
-- `repo_full_name`
-  GitHub repository in `owner/repo` format.
-
-- `path`
-  Repository-relative file path.
-
-- `language`
-  Language label used in the local dataset.
-
-- `file_url`
-  GitHub link to the file version associated with the record.
-
-- `comment`
-  The AI-referencing code comment text.
-
-- `code_block`
-  The extracted code block containing the comment.
-
-## `comment_codeblock_first_change_dataset.jsonl.gz`
-
-This file contains all of the fields above, plus:
-
-- `match_id`
-  The project-specific unique identifier for the comment instance.
-
-- `trace_id`
-  The per-comment trace identifier without the full match suffix.
-
-- `repo_full_name`
-  GitHub repository in `owner/repo` format.
-
-- `path`
-  Repository-relative file path.
-
-- `language`
-  Language label used in the local dataset.
-
-- `file_url`
-  GitHub link to the file version associated with the connected record.
-
-- `comment`
-  The AI-referencing code comment text.
-
-- `code_block`
-  The extracted code block containing the comment.
-
-- `first_change_commit_message`
-  The message of the first later commit that changed the extracted block.
-
-- `first_change_commit_oid`
-  The Git commit SHA for the connected first-change commit.
-
-- `first_change_commit_url`
-  GitHub link to the connected first-change commit.
-
-- `first_change_date`
-  Timestamp of the connected first-change commit.
-
-## `comment_codeblock_without_first_change_dataset.jsonl.gz`
-
-This file uses the same schema as `comment_codeblock_dataset.jsonl.gz` and contains the subset of block-bearing records for which a first-change commit was not successfully collected.
+`summary.json` contains counts; `provenance.json` contains file hashes. Human judgments remain in `human_annotations/`; duplicate comment text is not used to infer an ID mapping.
