@@ -16,4 +16,4 @@ python /path/to/package/scripts/dawid_skene.py --input /path/to/package/dataset/
 python /path/to/package/scripts/cluster_first_change_commits.py --input /path/to/package/dataset/comment_codeblock_dataset.jsonl.gz --output /path/to/output/clustering
 ```
 
-See [script notes](scripts/README.md) for optional gold initialization and new-run inputs. Saved study annotations are preserved; refitting may produce different results. Clustering prepares **10,021 messages** from **12,996 first-change records** after excluding **2,812** linked false positives and **163** short messages. Topic interpretation and grouping remain manual.
+See [script notes](scripts/README.md) for gold initialization and new-run inputs. Saved study annotations are preserved; refitting may produce different results. Clustering prepares **10,021 messages** from **12,996 first-change records** after excluding **2,812** linked false positives and **163** short messages. Topic interpretation and grouping remain manual.

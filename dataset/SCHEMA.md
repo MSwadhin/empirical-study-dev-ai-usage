@@ -1,6 +1,6 @@
 # Dataset
 
-Gzipped JSONL files contain the full corpus (`comment_codeblock_dataset`, 35,278), the first-change subset (`comment_codeblock_first_change_dataset`, 12,996), and its complement (`comment_codeblock_without_first_change_dataset`, 22,282). Existing record fields and values are preserved.
+Gzipped JSONL files contain the full corpus (`comment_codeblock_dataset`, 35,278), the first-change subset (`comment_codeblock_first_change_dataset`, 12,996), and its complement (`comment_codeblock_without_first_change_dataset`, 22,282). The 22,282-record complement comprises 21,660 records with no detected modification and 622 unresolved cases, as reported in the paper. Existing record fields and values are preserved.
 
 - `match_id`, `trace_id`, `repo_full_name`, `path`, `language`, `file_url`, `comment`, `code_block`: original identifiers, source links, and content.
 - `timestamp`, `month`, `year`: recorded introduction date; missing values are null.

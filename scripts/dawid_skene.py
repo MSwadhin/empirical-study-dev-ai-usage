@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Three-annotator Dawid–Skene estimation with optional gold initialization."""
+"""Three-annotator Dawid–Skene estimation with gold initialization."""
 import argparse
 import gzip
 import hashlib
